@@ -91,11 +91,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json(cached);
       }
 
-      const weatherResponse = await fetch(
-        `${OPENWEATHER_BASE_URL}/weather?lat=${lat}&lon=${lon}&units=metric&appid=${OPENWEATHER_API_KEY}`
-      );
+      const apiUrl = `${OPENWEATHER_BASE_URL}/weather?lat=${lat}&lon=${lon}&units=metric&appid=${OPENWEATHER_API_KEY}`;
+      console.log("Fetching weather with URL:", apiUrl.replace(OPENWEATHER_API_KEY || '', '***'));
+      
+      const weatherResponse = await fetch(apiUrl);
 
       if (!weatherResponse.ok) {
+        const errorText = await weatherResponse.text();
+        console.error("OpenWeather API error:", weatherResponse.status, errorText);
         throw new Error("Failed to fetch weather data");
       }
 
@@ -154,11 +157,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json(cached);
       }
 
-      const geoResponse = await fetch(
-        `${OPENWEATHER_GEO_URL}/direct?q=${encodeURIComponent(q)}&limit=5&appid=${OPENWEATHER_API_KEY}`
-      );
+      const apiUrl = `${OPENWEATHER_GEO_URL}/direct?q=${encodeURIComponent(q)}&limit=5&appid=${OPENWEATHER_API_KEY}`;
+      console.log("Searching cities with URL:", apiUrl.replace(OPENWEATHER_API_KEY || '', '***'));
+      
+      const geoResponse = await fetch(apiUrl);
 
       if (!geoResponse.ok) {
+        const errorText = await geoResponse.text();
+        console.error("OpenWeather API error:", geoResponse.status, errorText);
         throw new Error("Failed to search cities");
       }
 
