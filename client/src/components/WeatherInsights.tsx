@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { useQuery } from "@tanstack/react-query";
-import { Shirt, Activity, Lightbulb, Loader2 } from "lucide-react";
+import { Shirt, Sparkles, Lightbulb, Loader2 } from "lucide-react";
 import type { WeatherInsight } from "@shared/schema";
 
 interface WeatherInsightsProps {
@@ -25,15 +25,15 @@ export function WeatherInsights({ temperature, condition, city }: WeatherInsight
       return response.json();
     },
     retry: 1,
-    staleTime: 300000, // 5 minutes
+    staleTime: 300000,
   });
 
   if (isLoading) {
     return (
-      <Card className="backdrop-blur-lg bg-white/20 dark:bg-slate-900/30 border-white/30 dark:border-slate-700/30 rounded-2xl shadow-lg p-6 animate-fade-in" style={{ animationDelay: "0.2s" }} data-testid="card-insights-loading">
-        <div className="flex items-center justify-center gap-3 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          <span className="text-sm font-medium">Getting AI-powered insights...</span>
+      <Card className="backdrop-blur-2xl bg-white/10 dark:bg-white/5 border-white/15 dark:border-white/10 rounded-2xl shadow-xl p-5 animate-fade-in" style={{ animationDelay: "0.2s" }} data-testid="card-insights-loading">
+        <div className="flex items-center justify-center gap-3">
+          <Loader2 className="h-4 w-4 animate-spin text-white/60" />
+          <span className="text-sm text-white/60 font-medium">Getting AI insights...</span>
         </div>
       </Card>
     );
@@ -44,53 +44,34 @@ export function WeatherInsights({ temperature, condition, city }: WeatherInsight
   }
 
   return (
-    <Card className="backdrop-blur-lg bg-white/20 dark:bg-slate-900/30 border-white/30 dark:border-slate-700/30 rounded-2xl shadow-lg p-6 md:p-8 space-y-6 animate-fade-in" style={{ animationDelay: "0.2s" }} data-testid="card-insights">
-      <div className="flex items-center gap-2 mb-4">
-        <Lightbulb className="h-5 w-5 text-primary" />
-        <h3 className="text-xl font-semibold text-foreground">AI Weather Insights</h3>
-      </div>
-
-      <div className="space-y-4">
-        <div className="flex gap-3">
-          <div className="flex-shrink-0">
-            <Shirt className="h-5 w-5 text-primary mt-0.5" />
+    <Card className="backdrop-blur-2xl bg-white/10 dark:bg-white/5 border-white/15 dark:border-white/10 rounded-2xl shadow-xl overflow-hidden animate-fade-in" style={{ animationDelay: "0.2s" }} data-testid="card-insights">
+      <div className="p-5 md:p-6">
+        <div className="flex items-center gap-2 mb-5">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500/30 to-pink-500/30 flex items-center justify-center">
+            <Sparkles className="h-4 w-4 text-white/90" />
           </div>
-          <div>
-            <div className="text-sm uppercase tracking-wide text-muted-foreground font-medium mb-1">
-              What to Wear
-            </div>
-            <p className="text-foreground" data-testid="text-outfit">{insights.outfit}</p>
-          </div>
+          <h3 className="text-lg font-semibold text-white">AI Insights</h3>
         </div>
 
-        <div className="flex gap-3">
-          <div className="flex-shrink-0">
-            <Activity className="h-5 w-5 text-primary mt-0.5" />
-          </div>
-          <div className="flex-1">
-            <div className="text-sm uppercase tracking-wide text-muted-foreground font-medium mb-2">
-              Suggested Activities
+        <div className="space-y-4">
+          <div className="flex gap-3">
+            <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0">
+              <Shirt className="h-4 w-4 text-white/70" />
             </div>
-            <ul className="space-y-1" data-testid="list-activities">
-              {insights.activities.map((activity, index) => (
-                <li key={index} className="text-foreground flex items-start gap-2">
-                  <span className="text-primary mt-1">•</span>
-                  <span>{activity}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="flex-1 min-w-0">
+              <div className="text-xs text-white/50 font-medium uppercase tracking-wider mb-1">Outfit</div>
+              <p className="text-sm text-white/90 leading-relaxed" data-testid="text-outfit">{insights.outfit}</p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex gap-3">
-          <div className="flex-shrink-0">
-            <Lightbulb className="h-5 w-5 text-primary mt-0.5" />
-          </div>
-          <div>
-            <div className="text-sm uppercase tracking-wide text-muted-foreground font-medium mb-1">
-              Weather Tip
+          <div className="flex gap-3">
+            <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0">
+              <Lightbulb className="h-4 w-4 text-white/70" />
             </div>
-            <p className="text-foreground" data-testid="text-tips">{insights.tips}</p>
+            <div className="flex-1 min-w-0">
+              <div className="text-xs text-white/50 font-medium uppercase tracking-wider mb-1">Tip</div>
+              <p className="text-sm text-white/90 leading-relaxed" data-testid="text-tips">{insights.tips}</p>
+            </div>
           </div>
         </div>
       </div>
