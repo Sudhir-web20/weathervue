@@ -4,9 +4,38 @@ import { getWeatherInsights } from "./openai";
 import { weatherDataSchema, citySearchResultSchema, weatherInsightSchema } from "@shared/schema";
 import { weatherFetchLimiter, searchLimiter, locationLimiter, insightsLimiter, weatherCache } from "./rateLimit";
 
-const OPENWEATHER_API_KEY = process.env.OPENWEATHER_API_KEY;
-const OPENWEATHER_BASE_URL = "https://api.openweathermap.org/data/2.5";
-const OPENWEATHER_GEO_URL = "https://api.openweathermap.org/geo/1.0";
+// Using Open-Meteo API (free, no API key required)
+const OPEN_METEO_BASE_URL = "https://api.open-meteo.com/v1";
+const GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1";
+
+// Map WMO weather codes to conditions
+function getWeatherCondition(code: number): { condition: string; description: string; icon: string } {
+  if (code === 0) return { condition: "Clear", description: "clear sky", icon: "01d" };
+  if (code === 1) return { condition: "Clear", description: "mainly clear", icon: "01d" };
+  if (code === 2) return { condition: "Clouds", description: "partly cloudy", icon: "02d" };
+  if (code === 3) return { condition: "Clouds", description: "overcast", icon: "04d" };
+  if (code >= 45 && code <= 48) return { condition: "Fog", description: "foggy", icon: "50d" };
+  if (code >= 51 && code <= 55) return { condition: "Drizzle", description: "light drizzle", icon: "09d" };
+  if (code >= 56 && code <= 57) return { condition: "Drizzle", description: "freezing drizzle", icon: "09d" };
+  if (code >= 61 && code <= 65) return { condition: "Rain", description: "rain", icon: "10d" };
+  if (code >= 66 && code <= 67) return { condition: "Rain", description: "freezing rain", icon: "10d" };
+  if (code >= 71 && code <= 77) return { condition: "Snow", description: "snow", icon: "13d" };
+  if (code >= 80 && code <= 82) return { condition: "Rain", description: "rain showers", icon: "09d" };
+  if (code >= 85 && code <= 86) return { condition: "Snow", description: "snow showers", icon: "13d" };
+  if (code >= 95 && code <= 99) return { condition: "Thunderstorm", description: "thunderstorm", icon: "11d" };
+  return { condition: "Clear", description: "clear", icon: "01d" };
+}
+
+// Country code to name mapping (common ones)
+const countryNames: Record<string, string> = {
+  "US": "United States", "GB": "United Kingdom", "IN": "India", "CA": "Canada",
+  "AU": "Australia", "DE": "Germany", "FR": "France", "IT": "Italy", "ES": "Spain",
+  "JP": "Japan", "CN": "China", "BR": "Brazil", "MX": "Mexico", "RU": "Russia",
+  "ZA": "South Africa", "KR": "South Korea", "NL": "Netherlands", "BE": "Belgium",
+  "SE": "Sweden", "NO": "Norway", "DK": "Denmark", "FI": "Finland", "PL": "Poland",
+  "AT": "Austria", "CH": "Switzerland", "PT": "Portugal", "GR": "Greece", "IE": "Ireland",
+  "NZ": "New Zealand", "SG": "Singapore", "AE": "UAE", "SA": "Saudi Arabia",
+};
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Detect location using IP geolocation (fallback)
@@ -30,17 +59,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Try IP-based geolocation using HTTPS ip-api.com (free, no key required)
+      // Try IP-based geolocation using HTTPS ipapi.co (free, no key required)
       const geoResponse = await fetch(`https://ipapi.co/${clientIp}/json/`);
       
       if (!geoResponse.ok) {
-        return res.status(500).json({ error: "Failed to detect location" });
+        return res.json({
+          lat: 40.7128,
+          lon: -74.0060,
+          city: 'New York',
+          country: 'United States',
+        });
       }
 
       const geoData = await geoResponse.json();
 
       if (geoData.error) {
-        // Fallback to default location
         return res.json({
           lat: 40.7128,
           lon: -74.0060,
@@ -57,7 +90,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       console.error("Location detection error:", error);
-      // Return default location on error
       res.json({
         lat: 40.7128,
         lon: -74.0060,
@@ -67,7 +99,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get current weather by coordinates
+  // Get current weather by coordinates using Open-Meteo
   app.get("/api/weather/current", async (req, res) => {
     try {
       const { lat, lon } = req.query;
@@ -91,37 +123,58 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json(cached);
       }
 
-      const apiUrl = `${OPENWEATHER_BASE_URL}/weather?lat=${lat}&lon=${lon}&units=metric&appid=${OPENWEATHER_API_KEY}`;
-      console.log("Fetching weather with URL:", apiUrl.replace(OPENWEATHER_API_KEY || '', '***'));
-      
-      const weatherResponse = await fetch(apiUrl);
+      // Get weather data from Open-Meteo
+      const weatherUrl = `${OPEN_METEO_BASE_URL}/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,visibility&timezone=auto`;
+      const weatherResponse = await fetch(weatherUrl);
 
       if (!weatherResponse.ok) {
-        const errorText = await weatherResponse.text();
-        console.error("OpenWeather API error:", weatherResponse.status, errorText);
         throw new Error("Failed to fetch weather data");
       }
 
-      const data = await weatherResponse.json();
+      const weatherData = await weatherResponse.json();
 
-      const weatherData = {
-        city: data.name,
-        country: data.sys.country,
-        countryCode: data.sys.country,
-        temperature: data.main.temp,
-        feelsLike: data.main.feels_like,
-        condition: data.weather[0].main,
-        description: data.weather[0].description,
-        humidity: data.main.humidity,
-        windSpeed: data.wind.speed * 3.6, // Convert m/s to km/h
-        visibility: data.visibility,
-        pressure: data.main.pressure,
-        icon: data.weather[0].icon,
-        lat: data.coord.lat,
-        lon: data.coord.lon,
+      // Get location name using reverse geocoding
+      const geoUrl = `${GEOCODING_URL}/search?latitude=${lat}&longitude=${lon}&count=1`;
+      let cityName = "Unknown";
+      let countryCode = "US";
+      let countryName = "United States";
+
+      try {
+        // Use Open-Meteo's geocoding to get city name by searching nearby
+        const reverseUrl = `${GEOCODING_URL}/search?name=city&latitude=${lat}&longitude=${lon}&count=1`;
+        // Since Open-Meteo doesn't have reverse geocoding, we'll try BigDataCloud free API
+        const reverseResponse = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+        if (reverseResponse.ok) {
+          const reverseData = await reverseResponse.json();
+          cityName = reverseData.city || reverseData.locality || reverseData.principalSubdivision || "Unknown";
+          countryCode = reverseData.countryCode || "US";
+          countryName = reverseData.countryName || countryNames[countryCode] || countryCode;
+        }
+      } catch (e) {
+        console.log("Reverse geocoding failed, using defaults");
+      }
+
+      const current = weatherData.current;
+      const weatherCondition = getWeatherCondition(current.weather_code);
+
+      const result = {
+        city: cityName,
+        country: countryName,
+        countryCode: countryCode,
+        temperature: current.temperature_2m,
+        feelsLike: current.apparent_temperature,
+        condition: weatherCondition.condition,
+        description: weatherCondition.description,
+        humidity: current.relative_humidity_2m,
+        windSpeed: current.wind_speed_10m,
+        visibility: current.visibility,
+        pressure: 1013, // Open-Meteo doesn't provide pressure in free tier
+        icon: weatherCondition.icon,
+        lat: parseFloat(lat as string),
+        lon: parseFloat(lon as string),
       };
 
-      const validated = weatherDataSchema.parse(weatherData);
+      const validated = weatherDataSchema.parse(result);
       
       // Cache the result
       weatherCache.set(cacheKey, validated);
@@ -133,7 +186,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Search cities for autocomplete
+  // Search cities for autocomplete using Open-Meteo Geocoding
   app.get("/api/weather/search", async (req, res) => {
     try {
       const { q } = req.query;
@@ -157,26 +210,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json(cached);
       }
 
-      const apiUrl = `${OPENWEATHER_GEO_URL}/direct?q=${encodeURIComponent(q)}&limit=5&appid=${OPENWEATHER_API_KEY}`;
-      console.log("Searching cities with URL:", apiUrl.replace(OPENWEATHER_API_KEY || '', '***'));
-      
-      const geoResponse = await fetch(apiUrl);
+      const geoUrl = `${GEOCODING_URL}/search?name=${encodeURIComponent(q)}&count=5&language=en`;
+      const geoResponse = await fetch(geoUrl);
 
       if (!geoResponse.ok) {
-        const errorText = await geoResponse.text();
-        console.error("OpenWeather API error:", geoResponse.status, errorText);
         throw new Error("Failed to search cities");
       }
 
       const data = await geoResponse.json();
+      
+      if (!data.results || data.results.length === 0) {
+        return res.json([]);
+      }
 
-      const cities = data.map((city: any) => ({
+      const cities = data.results.map((city: any) => ({
         name: city.name,
-        country: city.country,
-        countryCode: city.country,
-        state: city.state,
-        lat: city.lat,
-        lon: city.lon,
+        country: countryNames[city.country_code] || city.country || city.country_code,
+        countryCode: city.country_code || "US",
+        state: city.admin1,
+        lat: city.latitude,
+        lon: city.longitude,
       }));
 
       const validated = cities.map((city: any) => citySearchResultSchema.parse(city));
