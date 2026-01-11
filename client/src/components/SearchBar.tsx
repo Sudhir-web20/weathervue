@@ -18,6 +18,13 @@ export function SearchBar({ onCitySelect, onLocationDetect, isDetectingLocation 
 
   const { data: cities = [], isLoading } = useQuery<CitySearchResult[]>({
     queryKey: ["/api/weather/search", searchTerm],
+    queryFn: async () => {
+      const response = await fetch(`/api/weather/search?q=${encodeURIComponent(searchTerm)}`);
+      if (!response.ok) {
+        throw new Error("Failed to search cities");
+      }
+      return response.json();
+    },
     enabled: searchTerm.length >= 2,
   });
 

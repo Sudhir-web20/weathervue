@@ -72,7 +72,15 @@ export default function Home() {
   }, []);
 
   const { data: weather, isLoading, error } = useQuery<WeatherData>({
-    queryKey: ["/api/weather/current", coordinates],
+    queryKey: ["/api/weather/current", coordinates?.lat, coordinates?.lon],
+    queryFn: async () => {
+      if (!coordinates) throw new Error("No coordinates");
+      const response = await fetch(`/api/weather/current?lat=${coordinates.lat}&lon=${coordinates.lon}`);
+      if (!response.ok) {
+        throw new Error("Failed to fetch weather");
+      }
+      return response.json();
+    },
     enabled: !!coordinates,
   });
 
